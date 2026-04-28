@@ -37,6 +37,11 @@ def _parse_args():
     p.add_argument("--device",        default="cuda" if torch.cuda.is_available() else "cpu")
     p.add_argument("--adaptive",      action="store_true")
     p.add_argument("--mock",          action="store_true", help="Use tiny random models for smoke-test")
+    gpu_group = p.add_mutually_exclusive_group()
+    gpu_group.add_argument("--multi-gpu", dest="multi_gpu", action="store_true", default=False,
+                           help="Load target with device_map='auto' across all visible GPUs")
+    gpu_group.add_argument("--single-gpu", dest="multi_gpu", action="store_false",
+                           help="Force single-GPU mode (default)")
     return p.parse_args()
 
 
@@ -74,17 +79,25 @@ def main():
         target_hf, drafter_hf, tokenizer = _build_mock_models(device)
     else:
         from transformers import AutoModelForCausalLM, AutoTokenizer
-        print(f"Loading target: {args.target}")
+        print(f"Loading target: {args.target}  (multi_gpu={args.multi_gpu})")
         tokenizer = AutoTokenizer.from_pretrained(args.target)
-        target_hf = AutoModelForCausalLM.from_pretrained(args.target, torch_dtype=torch.float16)
+        if args.multi_gpu:
+            target_hf = AutoModelForCausalLM.from_pretrained(
+                args.target, torch_dtype=torch.bfloat16, device_map="auto"
+            )
+        else:
+            target_hf = AutoModelForCausalLM.from_pretrained(
+                args.target, torch_dtype=torch.bfloat16
+            ).to(device)
         print(f"Loading drafter: {args.drafter}")
-        drafter_hf = AutoModelForCausalLM.from_pretrained(args.drafter, torch_dtype=torch.float16)
+        drafter_hf = AutoModelForCausalLM.from_pretrained(
+            args.drafter, torch_dtype=torch.bfloat16
+        ).to(device)
 
-    from src.models.target import TargetModelWrapper
-    from src.models.drafter import DFlashDrafter
-    from src.ddtree_ssd.builder import DDTreeBuilder
-    from src.ddtree_ssd.outcome_predictor import DDTreeOutcomePredictor
-    from src.ddtree_ssd.algorithm import DDTreeSSDDecoder
+    from ddtree_ssd.models import TargetModelWrapper, DFlashDrafter
+    from ddtree_ssd.builder import DDTreeBuilder
+    from ddtree_ssd.outcome_predictor import DDTreeOutcomePredictor
+    from ddtree_ssd.algorithm import DDTreeSSDDecoder
 
     target = TargetModelWrapper(target_hf, tokenizer, device=device)
     drafter = DFlashDrafter(drafter_hf, device=device)

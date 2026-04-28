@@ -49,7 +49,10 @@ class TargetModelWrapper:
         tokenizer: Optional[PreTrainedTokenizer] = None,
         device: str = "cuda",
     ) -> None:
-        self.model = model.to(device).eval()
+        # Models loaded with device_map="auto" are already placed; .to() would raise.
+        if getattr(model, "hf_device_map", None) is None:
+            model = model.to(device)
+        self.model = model.eval()
         self.device = device
         self.eos_token_id: Optional[int] = (
             tokenizer.eos_token_id if tokenizer is not None else None

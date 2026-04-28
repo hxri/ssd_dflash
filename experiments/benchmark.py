@@ -155,12 +155,36 @@ def _dtype(cfg: dict) -> torch.dtype:
     return DTYPE_MAP.get(cfg.get("dtype", "bfloat16"), torch.bfloat16)
 
 
+def _load_model(model_name: str, dtype: torch.dtype, device: str, multi_gpu: bool):
+    """
+    Load a HuggingFace causal-LM onto the right device(s).
+
+    single-GPU: plain .to(device) so TargetModelWrapper can also call .to() safely.
+    multi-GPU:  device_map="auto" distributes layers; TargetModelWrapper detects
+                hf_device_map and skips the redundant .to() call.
+    """
+    from transformers import AutoModelForCausalLM
+
+    if multi_gpu:
+        return AutoModelForCausalLM.from_pretrained(
+            model_name, torch_dtype=dtype, device_map="auto"
+        )
+    return AutoModelForCausalLM.from_pretrained(
+        model_name, torch_dtype=dtype
+    ).to(device)
+
+
 # ── main ───────────────────────────────────────────────────────────────────────
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
     parser.add_argument("--output", default="results/benchmark.json")
+    gpu_group = parser.add_mutually_exclusive_group()
+    gpu_group.add_argument("--multi-gpu", dest="multi_gpu", action="store_true",
+                           default=None, help="Force device_map='auto' across all visible GPUs")
+    gpu_group.add_argument("--single-gpu", dest="multi_gpu", action="store_false",
+                           help="Force single-GPU mode even on multi-GPU machines")
     args = parser.parse_args()
 
     cfg = _load_config(args.config)
@@ -168,23 +192,25 @@ def main():
     dtype = _dtype(cfg)
     thinking_mode = cfg.get("thinking_mode", False)
     top_k_sweep = cfg.get("top_k_sweep", [cfg.get("top_k", 3)])
+    # CLI flag > config file > auto-detect
+    if args.multi_gpu is not None:
+        multi_gpu = args.multi_gpu
+    else:
+        multi_gpu = cfg.get("multi_gpu", torch.cuda.device_count() > 1)
 
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoTokenizer
     from ddtree_ssd.models import TargetModelWrapper, DFlashDrafter
     from ddtree_ssd.builder import DDTreeBuilder
     from ddtree_ssd.outcome_predictor import DDTreeOutcomePredictor
     from ddtree_ssd.algorithm import DDTreeSSDDecoder
 
+    print(f"GPUs available: {torch.cuda.device_count()}  |  multi_gpu={multi_gpu}")
     print(f"Loading target: {cfg['target_model']}")
     tokenizer = AutoTokenizer.from_pretrained(cfg["target_model"])
-    target_hf = AutoModelForCausalLM.from_pretrained(
-        cfg["target_model"], torch_dtype=dtype, device_map="auto"
-    )
+    target_hf = _load_model(cfg["target_model"], dtype, device, multi_gpu)
 
     print(f"Loading drafter: {cfg['drafter_model']}")
-    drafter_hf = AutoModelForCausalLM.from_pretrained(
-        cfg["drafter_model"], torch_dtype=dtype
-    ).to(device)
+    drafter_hf = _load_model(cfg["drafter_model"], dtype, device, multi_gpu=False)
 
     target  = TargetModelWrapper(target_hf, tokenizer, device=device)
     drafter = DFlashDrafter(drafter_hf, device=device)

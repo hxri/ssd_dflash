@@ -1,0 +1,25 @@
+# Default model configuration for DDTree+SSD
+# Override individual fields in experiment configs.
+
+target_model: Qwen/Qwen3-4B
+drafter_model: Qwen/Qwen3-0.6B
+
+device: cuda
+dtype: bfloat16  # Qwen3 ships in bfloat16; float16 | bfloat16 | float32
+
+# DDTreeBuilder
+node_budget: 64       # max tree nodes per draft step
+top_k_expand: 10      # tokens to consider at each expansion
+
+# DFlashDrafter
+block_len: 8          # tokens per draft block
+use_hidden_cond: false
+
+# DDTreeOutcomePredictor
+top_k: 3
+adaptive: false
+entropy_threshold: 2.0
+
+# Decoding
+temperature: 0.0      # 0 = greedy (matches DFlash paper evaluation protocol)
+thinking_mode: false  # Qwen3 thinking mode — disable for speed benchmarks

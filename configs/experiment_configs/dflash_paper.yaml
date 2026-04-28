@@ -1,0 +1,37 @@
+# DFlash paper comparison experiment.
+# Reproduces Table 2 / Table 3 from arXiv:2604.12989:
+#   target = Qwen3-4B, greedy, HumanEval + MATH-500.
+#
+# Run:
+#   python -m experiments.benchmark \
+#       --config configs/experiment_configs/dflash_paper.yaml \
+#       --output results/dflash_comparison.json
+
+extends: configs/model_configs/default.yaml
+
+datasets:
+  humaneval:
+    hf_path: openai/openai_humaneval
+    hf_split: test
+    num_problems: 164
+    max_new_tokens: 512
+    prompt_format: code
+  math500:
+    hf_path: hendrycks/competition_math
+    hf_split: test
+    num_problems: 500
+    max_new_tokens: 1024
+    prompt_format: math
+
+# Hyperparameters matched to DFlash paper ablation range
+node_budget: 64
+block_len: 8
+top_k: 3
+top_k_sweep: [1, 2, 3, 5]
+temperature: 0.0
+thinking_mode: false
+
+output_dir: results/dflash_paper
+log_wandb: true
+wandb_project: ddtree_ssd
+wandb_group: dflash_comparison

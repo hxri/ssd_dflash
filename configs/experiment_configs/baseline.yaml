@@ -1,0 +1,25 @@
+# Baseline experiment: DDTree+SSD on Qwen3-4B, HumanEval + MATH-500
+# Designed to match the DFlash paper evaluation protocol.
+
+extends: configs/model_configs/default.yaml
+
+# Datasets run sequentially; results are reported per-dataset.
+datasets:
+  humaneval:
+    hf_path: openai/openai_humaneval
+    hf_split: test
+    num_problems: 164          # full HumanEval test set
+    max_new_tokens: 512
+    prompt_format: code
+  math500:
+    hf_path: hendrycks/competition_math
+    hf_split: test
+    num_problems: 500          # first 500 of the MATH test split
+    max_new_tokens: 1024
+    prompt_format: math
+
+top_k_sweep: [1, 2, 3, 5]
+
+output_dir: results/baseline
+log_wandb: false
+wandb_project: ddtree_ssd

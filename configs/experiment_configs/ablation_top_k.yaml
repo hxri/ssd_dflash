@@ -1,0 +1,28 @@
+# Ablation: vary top_k pre-draft fan-out from 1 to 8.
+# Measures the hit-rate vs pre-draft compute trade-off.
+
+extends: configs/model_configs/default.yaml
+
+datasets:
+  humaneval:
+    hf_path: openai/openai_humaneval
+    hf_split: test
+    num_problems: 164
+    max_new_tokens: 512
+    prompt_format: code
+  math500:
+    hf_path: hendrycks/competition_math
+    hf_split: test
+    num_problems: 500
+    max_new_tokens: 1024
+    prompt_format: math
+
+top_k_sweep: [1, 2, 3, 4, 5, 6, 8]
+node_budget: 64
+block_len: 8
+temperature: 0.0
+
+output_dir: results/ablation_top_k
+log_wandb: true
+wandb_project: ddtree_ssd
+wandb_group: ablation_top_k
